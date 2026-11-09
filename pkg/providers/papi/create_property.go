@@ -51,8 +51,15 @@ type Hostname struct {
 	CertProvisioningType     string
 	IsActive                 bool
 	CCMCertID                string
+	CCMCertificates          *CCMCertificates
 	MTLS                     *MTLS
 	TLSConfiguration         *TLSConfiguration
+}
+
+// CCMCertificates holds legacy CCM certificate IDs
+type CCMCertificates struct {
+	RSACertID   string
+	ECDSACertID string
 }
 
 // MTLS holds MTLS configuration details.
@@ -951,6 +958,7 @@ func getEdgeHostnameDetail(ctx context.Context, clientPAPI papi.PAPI, clientHAPI
 		if hostname.CCMCertID != nil {
 			ccmCertID = *hostname.CCMCertID
 		}
+		var ccmCertificates *CCMCertificates
 		var mtls *MTLS
 		var tlsConfiguration *TLSConfiguration
 
@@ -961,6 +969,10 @@ func getEdgeHostnameDetail(ctx context.Context, clientPAPI papi.PAPI, clientHAPI
 					property.PropertyName,
 					cnameFrom,
 				))
+				ccmCertificates = &CCMCertificates{
+					RSACertID:   hostname.CCMCertificates.RSACertID,   //nolint:staticcheck // legacy CCM flow still needs to be exported for existing properties
+					ECDSACertID: hostname.CCMCertificates.ECDSACertID, //nolint:staticcheck // legacy CCM flow still needs to be exported for existing properties
+				}
 			}
 			if hostname.MTLS != nil {
 				mtls = &MTLS{
@@ -985,6 +997,7 @@ func getEdgeHostnameDetail(ctx context.Context, clientPAPI papi.PAPI, clientHAPI
 			CertProvisioningType:     certProvisioningType,
 			IsActive:                 len(hostname.EdgeHostnameID) > 0,
 			CCMCertID:                ccmCertID,
+			CCMCertificates:          ccmCertificates,
 			MTLS:                     mtls,
 			TLSConfiguration:         tlsConfiguration,
 		}

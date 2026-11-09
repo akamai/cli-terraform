@@ -44,6 +44,19 @@
 
 
 
+* PAPI
+  * Fixed the export of properties with hostnames using legacy Cloud Certificates.
+
+
+
+
+
+
+
+
+
+
+
 
 
 
