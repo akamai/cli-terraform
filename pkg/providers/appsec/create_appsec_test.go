@@ -312,6 +312,8 @@ func TestProcessPolicyTemplates(t *testing.T) {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 
 	// Template to path mappings
@@ -446,6 +448,8 @@ func TestProcessPolicyTemplatesWithBotman(t *testing.T) {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 
 	// Template to path mappings
@@ -624,6 +628,8 @@ func TestExportUrlProtectionAction(t *testing.T) {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 
 	edgercPath = "/non/default/path/to/edgerc"
@@ -698,6 +704,8 @@ func TestExportUrlProtectionPolicy(t *testing.T) {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 
 	edgercPath = "/non/default/path/to/edgerc"
@@ -770,6 +778,8 @@ func TestExportWAFAIRules(t *testing.T) {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 
 	edgercPath = "/non/default/path/to/edgerc"
@@ -833,6 +843,8 @@ func wafRulesetAdditionalFuncs() map[string]any {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 }
 
@@ -1334,4 +1346,331 @@ func TestExportRapidRulesDisabledPolicy(t *testing.T) {
 			assert.NotContains(t, string(importScript), "akamai_appsec_rapid_rules")
 		})
 	}
+}
+
+func setupBDEMocks(c *appsec.Mock) {
+	c.On("GetWAFMode", mock.Anything, mock.Anything).Return(&appsec.GetWAFModeResponse{Mode: "KRS"}, nil)
+	c.On("GetConfiguration", mock.Anything, mock.Anything).Return(&appsec.GetConfigurationResponse{Description: "A security config for demo"}, nil)
+
+	bypass1JSON := `{"atomicConditions":[{"className":"NetworkListCondition","index":1,"positiveMatch":true,"value":["146000_LIST"],"checkIps":"connecting"},{"className":"RequestHeaderCondition","index":2,"name":["Accept","Accept-Datetime"],"nameWildcard":true,"positiveMatch":true,"value":["/rg","test"],"valueCase":false,"valueWildcard":true}]}`
+	bypass2JSON := `{"atomicConditions":[{"className":"RequestHeaderCondition","index":1,"name":["Cache-Control"],"nameWildcard":false,"positiveMatch":false,"value":["no-cache"],"valueCase":true,"valueWildcard":false}]}`
+
+	c.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947,
+		Version:  1,
+	}).Return(&appsec.ListBehavioralDDoSProfilesResponse{
+		BehavioralDdosProfiles: []appsec.BehavioralDDoSProfileDetails{
+			{
+				ProfileID:       9972,
+				Name:            "test_bde_profile",
+				Sensitivity:     "MODERATE",
+				Hostnames:       []string{"api.example.com"},
+				BypassCondition: json.RawMessage(bypass1JSON),
+			},
+			{
+				ProfileID:       9973,
+				Name:            "bde_advanced_profile",
+				Sensitivity:     "HIGH",
+				Description:     "Advanced BDE profile",
+				Hostnames:       []string{"web.example.com", "api.example.com"},
+				BypassCondition: json.RawMessage(bypass2JSON),
+				Exceptions: []appsec.BehavioralDDoSException{
+					{Hosts: []string{"exclude.example.com"}, Paths: []string{"/health", "/status"}},
+				},
+				SensitivityOverrides: []appsec.BehavioralDDoSSensitivityOverride{
+					{Host: "legacy.example.com", Path: "/old-api", Sensitivity: "LOW"},
+				},
+				Suspend: &appsec.BehavioralDDoSSuspend{
+					FromDate:  "2026-12-01T00:00:00Z",
+					ToDate:    "2026-12-02T00:00:00Z",
+					Hostnames: []string{"web.example.com"},
+				},
+			},
+		},
+	}, nil)
+	c.On("ListBehavioralDDoSActions", mock.Anything, appsec.ListBehavioralDDoSActionsRequest{
+		ConfigID: 79947,
+		Version:  1,
+		PolicyID: "ASE1_156138",
+	}).Return(&appsec.ListBehavioralDDoSActionsResponse{
+		BehavioralDdosActions: []appsec.BehavioralDDoSActionDetails{
+			{ProfileID: 9972, Action: "alert"},
+			{ProfileID: 9973, Action: "deny"},
+		},
+	}, nil)
+}
+
+func TestExportBDEProfiles(t *testing.T) {
+	security := filepath.Join("modules", "security")
+	templateName := "modules-security-behavioral-ddos-profiles.tmpl"
+	outputFile := filepath.Join(security, "behavioral-ddos-profiles.tf")
+
+	edgercPath = "/non/default/path/to/edgerc"
+	section = "non-default-section"
+
+	t.Run(templateName+"-ase", func(t *testing.T) {
+		ma := new(appsec.Mock)
+		setupBDEMocks(ma)
+		client = ma
+
+		bdeProfiles = nil
+		bdeActionsByPolicyID = nil
+
+		require.NoError(t, os.MkdirAll("./testdata/res/ase/modules/security", 0755))
+
+		processor := templates.FSTemplateProcessor{
+			TemplatesFS: templateFiles,
+			TemplateTargets: map[string]string{
+				templateName: fmt.Sprintf("./testdata/res/ase/%s", outputFile),
+			},
+			AdditionalFuncs: wafRulesetAdditionalFuncs(),
+		}
+
+		config := getExportConfigurationResponse("ase")
+		require.NoError(t, addBDEResources(context.Background(), config))
+		require.NoError(t, processor.ProcessTemplates(config))
+
+		expected, err := os.ReadFile(fmt.Sprintf("./testdata/ase/%s", outputFile))
+		require.NoError(t, err)
+		result, err := os.ReadFile(fmt.Sprintf("./testdata/res/ase/%s", outputFile))
+		require.NoError(t, err)
+		assert.Equal(t, string(expected), string(result))
+
+		ma.AssertCalled(t, "ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+			ConfigID: 79947, Version: 1,
+		})
+	})
+	require.NoError(t, os.RemoveAll("./testdata/res"))
+}
+
+func TestExportBDEActions(t *testing.T) {
+	security := filepath.Join("modules", "security")
+	templateName := "modules-security-behavioral-ddos-actions.tmpl"
+	outputFile := filepath.Join(security, "behavioral-ddos-actions.tf")
+
+	edgercPath = "/non/default/path/to/edgerc"
+	section = "non-default-section"
+
+	t.Run(templateName+"-ase", func(t *testing.T) {
+		ma := new(appsec.Mock)
+		setupBDEMocks(ma)
+		client = ma
+
+		bdeProfiles = nil
+		bdeActionsByPolicyID = nil
+
+		require.NoError(t, os.MkdirAll("./testdata/res/ase/modules/security", 0755))
+
+		processor := templates.FSTemplateProcessor{
+			TemplatesFS: templateFiles,
+			TemplateTargets: map[string]string{
+				templateName: fmt.Sprintf("./testdata/res/ase/%s", outputFile),
+			},
+			AdditionalFuncs: wafRulesetAdditionalFuncs(),
+		}
+
+		config := getExportConfigurationResponse("ase")
+		require.NoError(t, addBDEResources(context.Background(), config))
+		require.NoError(t, processor.ProcessTemplates(config))
+
+		expected, err := os.ReadFile(fmt.Sprintf("./testdata/ase/%s", outputFile))
+		require.NoError(t, err)
+		result, err := os.ReadFile(fmt.Sprintf("./testdata/res/ase/%s", outputFile))
+		require.NoError(t, err)
+		assert.Equal(t, string(expected), string(result))
+
+		ma.AssertCalled(t, "ListBehavioralDDoSActions", mock.Anything, appsec.ListBehavioralDDoSActionsRequest{
+			ConfigID: 79947, Version: 1, PolicyID: "ASE1_156138",
+		})
+	})
+	require.NoError(t, os.RemoveAll("./testdata/res"))
+}
+
+func TestAddBDEResources(t *testing.T) {
+	ma := new(appsec.Mock)
+	setupBDEMocks(ma)
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	config := getExportConfigurationResponse("ase")
+	require.NoError(t, addBDEResources(context.Background(), config))
+
+	require.Len(t, bdeProfiles, 2)
+	assert.Equal(t, int64(9972), bdeProfiles[0].ProfileID)
+	assert.Equal(t, "test_bde_profile", bdeProfiles[0].Name)
+	assert.Equal(t, "MODERATE", bdeProfiles[0].Sensitivity)
+	assert.Equal(t, []string{"api.example.com"}, bdeProfiles[0].Hostnames)
+
+	assert.Equal(t, int64(9973), bdeProfiles[1].ProfileID)
+	assert.Equal(t, "bde_advanced_profile", bdeProfiles[1].Name)
+	assert.Equal(t, "HIGH", bdeProfiles[1].Sensitivity)
+	assert.Equal(t, "Advanced BDE profile", bdeProfiles[1].Description)
+
+	require.Len(t, bdeActionsByPolicyID, 1)
+	actions := bdeActionsByPolicyID["ASE1_156138"]
+	require.Len(t, actions, 2)
+	assert.Equal(t, int64(9972), actions[0].ProfileID)
+	assert.Equal(t, "test_bde_profile", actions[0].ProfileName)
+	assert.Equal(t, "alert", actions[0].Action)
+	assert.Equal(t, int64(9973), actions[1].ProfileID)
+	assert.Equal(t, "bde_advanced_profile", actions[1].ProfileName)
+	assert.Equal(t, "deny", actions[1].Action)
+}
+
+func TestAddBDEResourcesFiltersNoneAction(t *testing.T) {
+	ma := new(appsec.Mock)
+	ma.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947, Version: 1,
+	}).Return(&appsec.ListBehavioralDDoSProfilesResponse{
+		BehavioralDdosProfiles: []appsec.BehavioralDDoSProfileDetails{
+			{ProfileID: 9972, Name: "test_bde_profile", Sensitivity: "MODERATE"},
+		},
+	}, nil)
+	ma.On("ListBehavioralDDoSActions", mock.Anything, appsec.ListBehavioralDDoSActionsRequest{
+		ConfigID: 79947, Version: 1, PolicyID: "ASE1_156138",
+	}).Return(&appsec.ListBehavioralDDoSActionsResponse{
+		BehavioralDdosActions: []appsec.BehavioralDDoSActionDetails{
+			{ProfileID: 9972, Action: "none"},
+		},
+	}, nil)
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	config := getExportConfigurationResponse("ase")
+	require.NoError(t, addBDEResources(context.Background(), config))
+
+	require.Len(t, bdeProfiles, 1)
+	assert.Empty(t, bdeActionsByPolicyID["ASE1_156138"])
+}
+
+func TestAddBDEResourcesWithBypassConditions(t *testing.T) {
+	positiveMatch := true
+	nameWildcard := true
+	valueCase := false
+	valueWildcard := true
+
+	bypassJSON := `{"atomicConditions":[{"className":"NetworkListCondition","index":1,"positiveMatch":true,"value":["146000_LIST"],"checkIps":"connecting"},{"className":"RequestHeaderCondition","index":2,"name":["Accept"],"nameWildcard":true,"positiveMatch":true,"value":["/rg"],"valueCase":false,"valueWildcard":true}]}`
+
+	ma := new(appsec.Mock)
+	ma.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947, Version: 1,
+	}).Return(&appsec.ListBehavioralDDoSProfilesResponse{
+		BehavioralDdosProfiles: []appsec.BehavioralDDoSProfileDetails{
+			{ProfileID: 9972, Name: "test_bde_profile", Sensitivity: "MODERATE", BypassCondition: json.RawMessage(bypassJSON)},
+		},
+	}, nil)
+	ma.On("ListBehavioralDDoSActions", mock.Anything, appsec.ListBehavioralDDoSActionsRequest{
+		ConfigID: 79947, Version: 1, PolicyID: "ASE1_156138",
+	}).Return(&appsec.ListBehavioralDDoSActionsResponse{
+		BehavioralDdosActions: []appsec.BehavioralDDoSActionDetails{
+			{ProfileID: 9972, Action: "alert"},
+		},
+	}, nil)
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	config := getExportConfigurationResponse("ase")
+	require.NoError(t, addBDEResources(context.Background(), config))
+
+	require.Len(t, bdeProfiles, 1)
+	require.Len(t, bdeProfiles[0].ParsedBypassConditions, 2)
+
+	cond0 := bdeProfiles[0].ParsedBypassConditions[0]
+	assert.Equal(t, "NetworkListCondition", cond0.Type)
+	assert.Equal(t, int64(1), cond0.Index)
+	assert.Equal(t, positiveMatch, cond0.PositiveMatch)
+	assert.Equal(t, []string{"146000_LIST"}, cond0.Values)
+	require.NotNil(t, cond0.CheckIPs)
+	assert.Equal(t, "connecting", *cond0.CheckIPs)
+
+	cond1 := bdeProfiles[0].ParsedBypassConditions[1]
+	assert.Equal(t, "RequestHeaderCondition", cond1.Type)
+	assert.Equal(t, int64(2), cond1.Index)
+	assert.Equal(t, positiveMatch, cond1.PositiveMatch)
+	assert.Equal(t, []string{"Accept"}, cond1.Names)
+	require.NotNil(t, cond1.NameWildcard)
+	assert.Equal(t, nameWildcard, *cond1.NameWildcard)
+	assert.Equal(t, []string{"/rg"}, cond1.Values)
+	require.NotNil(t, cond1.ValueCase)
+	assert.Equal(t, valueCase, *cond1.ValueCase)
+	require.NotNil(t, cond1.ValueWildcard)
+	assert.Equal(t, valueWildcard, *cond1.ValueWildcard)
+}
+
+func TestAddBDEResourcesSkipsWhenNotEnabled(t *testing.T) {
+	notFoundErr := &appsec.Error{StatusCode: 404}
+
+	ma := new(appsec.Mock)
+	ma.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947, Version: 1,
+	}).Return(nil, notFoundErr)
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	config := getExportConfigurationResponse("ase")
+	require.NoError(t, addBDEResources(context.Background(), config))
+
+	assert.Empty(t, bdeProfiles)
+}
+
+func TestAddBDEResourcesPropagatesNonNotFoundErrors(t *testing.T) {
+	serverErr := &appsec.Error{StatusCode: 500}
+
+	ma := new(appsec.Mock)
+	ma.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947, Version: 1,
+	}).Return(nil, serverErr)
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	config := getExportConfigurationResponse("ase")
+	err := addBDEResources(context.Background(), config)
+	require.Error(t, err)
+	assert.Equal(t, serverErr, err)
+}
+
+func TestExportBDEImports(t *testing.T) {
+	edgercPath = "/non/default/path/to/edgerc"
+	section = "non-default-section"
+
+	ma := new(appsec.Mock)
+	setupBDEMocks(ma)
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	baseDir := t.TempDir()
+	importPath := filepath.Join(baseDir, "appsec-import.sh")
+
+	processor := templates.FSTemplateProcessor{
+		TemplatesFS: templateFiles,
+		TemplateTargets: map[string]string{
+			"imports.tmpl": importPath,
+		},
+		AdditionalFuncs: wafRulesetAdditionalFuncs(),
+	}
+
+	config := getExportConfigurationResponse("ase")
+	require.NoError(t, addBDEResources(context.Background(), config))
+	require.NoError(t, processor.ProcessTemplates(config))
+
+	importScript, err := os.ReadFile(importPath)
+	require.NoError(t, err)
+	out := string(importScript)
+
+	assert.Contains(t, out, "terraform import module.security.akamai_appsec_behavioral_ddos_profile.test_bde_profile 79947:9972")
+	assert.Contains(t, out, "terraform import module.security.akamai_appsec_behavioral_ddos_profile.bde_advanced_profile 79947:9973")
+	assert.Contains(t, out, "terraform import module.security.akamai_appsec_behavioral_ddos_action.default_policy_test_bde_profile 79947:ASE1_156138:9972")
+	assert.Contains(t, out, "terraform import module.security.akamai_appsec_behavioral_ddos_action.default_policy_bde_advanced_profile 79947:ASE1_156138:9973")
 }

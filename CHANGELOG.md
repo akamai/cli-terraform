@@ -4,6 +4,9 @@
 
 ### FEATURES/ENHANCEMENTS:
 
+* AppSec
+  * Added Behavioral DDoS (BDE) export support to `create-appsec`. The generated Terraform configuration now includes `akamai_appsec_behavioral_ddos_profile` and `akamai_appsec_behavioral_ddos_action` resources, with full support for all profile fields including `bypass_conditions`, `exceptions`, `sensitivity_overrides`, and `suspend`.
+
 
 
 
