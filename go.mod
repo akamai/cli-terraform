@@ -44,13 +44,13 @@ require (
 	github.com/zclconf/go-cty v1.19.0 // indirect
 	go.uber.org/ratelimit v0.3.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/mod v0.41.0 // indirect
+	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/term v0.47.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
-	golang.org/x/tools v0.51.0 // indirect
+	golang.org/x/tools v0.52.0 // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
@@ -61,5 +61,6 @@ replace (
 	github.com/go-git/go-git/v5 => github.com/go-git/go-git/v5 v5.19.3
 	github.com/stretchr/testify v1.4.0 => github.com/stretchr/testify v1.10.0 // Fix security vulnerability; can be removed once github.com/go-ozzo/ozzo-validation/v4 bumps this dependency
 	github.com/yuin/goldmark v1.4.13 => github.com/yuin/goldmark v1.8.2 // Fix security vulnerability; can be removed once golang.org/x/tools/v0.44.0 bumps this dependency
-	golang.org/x/crypto => golang.org/x/crypto v0.55.0
+	golang.org/x/crypto v0.55.0 => golang.org/x/crypto v0.59.0
+	golang.org/x/text v0.43.0 => golang.org/x/text v0.44.0 // Fix security vulnerability; can be removed once github.com/hashicorp/terraform-plugin-sdk/v2 bumps this dependency
 )

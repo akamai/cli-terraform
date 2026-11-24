@@ -15,7 +15,7 @@ RELOAD_DOCKER_IMAGE="${4:-false}"
 
 TIMEOUT="20m"
 # Recalculate DOCKER_IMAGE_SIZE if any changes to dockerfile.
-DOCKER_IMAGE_SIZE="596021637"
+DOCKER_IMAGE_SIZE="633159675"
 
 SSH_PRV_KEY="$(cat ~/.ssh/id_rsa)"
 SSH_PUB_KEY="$(cat ~/.ssh/id_rsa.pub)"
@@ -28,7 +28,7 @@ COVERAGE_HTML="$COVERAGE_DIR"/index.html
 
 WORKDIR="${WORKDIR-$(pwd)}"
 echo "WORKDIR is $WORKDIR"
-TERRAFORM_VERSION="1.15.5"
+TERRAFORM_VERSION="1.16.7"
 
 STASH_SERVER=git.source.akamai.com
 GIT_IP=$(dig +short $STASH_SERVER)

@@ -32,6 +32,19 @@
 
 
 
+* General
+  * Updated various dependencies.
+  * Migrated Terraform to version `1.16.7`.
+
+
+
+
+
+
+
+
+
+
 
 
 
