@@ -7,6 +7,12 @@
 * AppSec
   * Added Behavioral DDoS (BDE) export support to `create-appsec`. The generated Terraform configuration now includes `akamai_appsec_behavioral_ddos_profile` and `akamai_appsec_behavioral_ddos_action` resources, with full support for all profile fields including `bypass_conditions`, `exceptions`, `sensitivity_overrides`, and `suspend`.
 
+* DataStream (Beta)
+  * Added the `export-datastream` command to export the `akamai_datastream` Terraform configuration and import script of DataStream streams. See the README for details. You can:
+    * Export a single stream by its ID for a supported log type and destination.
+    * Export all streams into one configuration with `--all-streams`, optionally limited to a log type with `--log-type` or a group with `--group-id`.
+    * Export `CDN` streams with Delivery Manager environments, managed with `delivery_manager_support`.
+
 
 
 

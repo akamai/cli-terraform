@@ -1,0 +1,3 @@
+terraform init
+terraform import akamai_datastream.stream_777 777,with_delivery_manager_support
+terraform import akamai_datastream.stream_12345 12345,with_delivery_manager_support

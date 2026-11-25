@@ -1,0 +1,5 @@
+{{- /*gotype: github.com/akamai/cli-terraform/v3/pkg/providers/datastream.TFData*/ -}}
+terraform init
+{{- range .Streams}}
+terraform import akamai_datastream.{{.ResourceName}} {{.StreamID}}{{if .DeliveryManagerSupport}},with_delivery_manager_support{{end}}
+{{- end}}

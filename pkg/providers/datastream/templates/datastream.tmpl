@@ -1,0 +1,94 @@
+{{- /*gotype: github.com/akamai/cli-terraform/v3/pkg/providers/datastream.TFData*/ -}}
+terraform {
+  required_providers {
+    akamai = {
+      source  = "akamai/akamai"
+      version = ">= 12.0.0"
+    }
+  }
+  required_version = ">= 1.0"
+}
+
+provider "akamai" {
+  edgerc         = var.edgerc_path
+  config_section = var.config_section
+}
+{{- range .Streams}}
+
+resource "akamai_datastream" "{{.ResourceName}}" {
+  stream_name = "{{escape .StreamName}}"
+  active      = {{.Active}}
+{{- if .LogType}}
+  log_type    = "{{.LogType}}"
+{{- end}}
+{{- if .DeliveryManagerSupport}}
+  delivery_manager_support = true
+{{- end}}
+{{- if .ContractID}}
+  contract_id = "{{escape .ContractID}}"
+{{- end}}
+{{- if .GroupID}}
+  group_id    = "{{.GroupID}}"
+{{- end}}
+{{- if .Properties}}
+  properties  = [{{range $i, $p := .Properties}}{{if $i}}, {{end}}"{{$p}}"{{end}}]
+{{- end}}
+{{- if .Environments}}
+  environments = [{{range $i, $e := .Environments}}{{if $i}}, {{end}}{{$e}}{{end}}]
+{{- end}}
+{{- if .AppSecConfigs}}
+  app_sec_configs = [{{range $i, $c := .AppSecConfigs}}{{if $i}}, {{end}}{{$c}}{{end}}]
+{{- end}}
+{{- if .ServiceIDs}}
+  service_ids = [{{range $i, $s := .ServiceIDs}}{{if $i}}, {{end}}{{$s}}{{end}}]
+{{- end}}
+{{- if .Zones}}
+  zones = [{{range $i, $z := .Zones}}{{if $i}}, {{end}}"{{escape $z}}"{{end}}]
+{{- end}}
+{{- if .GTMProperties}}
+  gtm_properties = [{{range $i, $g := .GTMProperties}}{{if $i}}, {{end}}"{{escape $g}}"{{end}}]
+{{- end}}
+{{- if .DatasetFields}}
+  dataset_fields = [{{range $i, $f := .DatasetFields}}{{if $i}}, {{end}}{{$f}}{{end}}]
+{{- end}}
+{{- if .WebSocketDatasetFields}}
+  websocket_dataset_fields = [{{range $i, $f := .WebSocketDatasetFields}}{{if $i}}, {{end}}{{$f}}{{end}}]
+{{- end}}
+{{- if .CollectMidgress}}
+  collect_midgress = true
+{{- end}}
+{{- if .LatencyProfile}}
+  latency_profile = "{{.LatencyProfile}}"
+{{- end}}
+{{- if .SamplingPercentage}}
+  sampling_percentage = {{.SamplingPercentage}}
+{{- end}}
+{{- if .NotificationEmails}}
+  notification_emails = [{{range $i, $m := .NotificationEmails}}{{if $i}}, {{end}}"{{escape $m}}"{{end}}]
+{{- end}}
+
+  delivery_configuration {
+{{- with .DeliveryConfiguration}}
+{{- if .FieldDelimiter}}
+    field_delimiter = "{{.FieldDelimiter}}"
+{{- end}}
+    format          = "{{.Format}}"
+    frequency {
+      interval_in_secs = {{.IntervalInSecs}}
+    }
+{{- if .UploadFilePrefix}}
+    upload_file_prefix = "{{escape .UploadFilePrefix}}"
+{{- end}}
+{{- if .UploadFileSuffix}}
+    upload_file_suffix = "{{escape .UploadFileSuffix}}"
+{{- end}}
+{{- end}}
+  }
+
+  {{.Connector.Key}} {
+{{- range .Connector.Attributes}}
+    {{.Name}} = {{.Value}}
+{{- end}}
+  }
+}
+{{- end}}
