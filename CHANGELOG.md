@@ -1,8 +1,12 @@
 # RELEASE NOTES
 
-## X.XX.X (Month XX, XXXX)
+## 3.3.0 (Dec 2, 2026)
 
 ### FEATURES/ENHANCEMENTS:
+
+* General
+  * Updated various dependencies.
+  * Migrated Terraform to version `1.16.7`.
 
 * AppSec
   * Added Behavioral DDoS (BDE) export support to `create-appsec`. The generated Terraform configuration now includes `akamai_appsec_behavioral_ddos_profile` and `akamai_appsec_behavioral_ddos_action` resources, with full support for all profile fields including `bypass_conditions`, `exceptions`, `sensitivity_overrides`, and `suspend`.
@@ -13,75 +17,10 @@
     * Export all streams into one configuration with `--all-streams`, optionally limited to a log type with `--log-type` or a group with `--group-id`.
     * Export `CDN` streams with Delivery Manager environments, managed with `delivery_manager_support`.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-* General
-  * Updated various dependencies.
-  * Migrated Terraform to version `1.16.7`.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ### BUG FIXES:
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 * PAPI
   * Fixed the export of properties with hostnames using legacy Cloud Certificates.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 ## 3.2.0 (Nov 4, 2026)
 
