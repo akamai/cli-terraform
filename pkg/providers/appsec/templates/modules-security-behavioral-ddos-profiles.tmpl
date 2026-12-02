@@ -1,0 +1,79 @@
+{{ $profiles := getBDEProfiles $ -}}
+{{ if $profiles -}}
+{{ range $profiles -}}
+resource "akamai_appsec_behavioral_ddos_profile" "{{ escapeName .Name }}" {
+  config_id   = local.config_id
+  name        = "{{ .Name }}"
+  sensitivity = "{{ .Sensitivity }}"
+{{- if .Description }}
+  description = "{{ .Description }}"
+{{- end }}
+{{- if .Hostnames }}
+  hostnames = [{{ toList .Hostnames }}]
+{{- end }}
+{{- if .ParsedBypassConditions }}
+  bypass_conditions = [
+  {{- range .ParsedBypassConditions }}
+    {
+      type           = "{{ .Type }}"
+      index          = {{ .Index }}
+      positive_match = {{ .PositiveMatch }}
+      {{- if .CheckIPs }}
+      check_ips      = "{{ .CheckIPs }}"
+      {{- end }}
+      {{- if .Names }}
+      names          = [{{ toList .Names }}]
+      {{- end }}
+      {{- if .NameWildcard }}
+      name_wildcard  = {{ .NameWildcard }}
+      {{- end }}
+      {{- if .Values }}
+      values         = [{{ toList .Values }}]
+      {{- end }}
+      {{- if .ValueCase }}
+      value_case_sensitive = {{ .ValueCase }}
+      {{- end }}
+      {{- if .ValueWildcard }}
+      value_wildcard = {{ .ValueWildcard }}
+      {{- end }}
+    },
+  {{- end }}
+  ]
+{{- end }}
+{{- if .Exceptions }}
+  exceptions = [
+  {{- range .Exceptions }}
+    {
+    {{- if .Hosts }}
+      hosts = [{{ toList .Hosts }}]
+    {{- end }}
+    {{- if .Paths }}
+      paths = [{{ toList .Paths }}]
+    {{- end }}
+    },
+  {{- end }}
+  ]
+{{- end }}
+{{- if .SensitivityOverrides }}
+  sensitivity_overrides = [
+  {{- range .SensitivityOverrides }}
+    {
+      host        = "{{ .Host }}"
+      path        = "{{ .Path }}"
+      sensitivity = "{{ .Sensitivity }}"
+    },
+  {{- end }}
+  ]
+{{- end }}
+{{- if .Suspend }}
+  suspend = {
+    from_date = "{{ .Suspend.FromDate }}"
+    to_date   = "{{ .Suspend.ToDate }}"
+  {{- if .Suspend.Hostnames }}
+    hostnames = [{{ toList .Suspend.Hostnames }}]
+  {{- end }}
+  }
+{{- end }}
+}
+{{ end -}}
+{{ end -}}

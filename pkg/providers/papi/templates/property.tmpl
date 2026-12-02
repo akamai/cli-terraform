@@ -81,7 +81,7 @@ resource "akamai_property" "{{.Property.PropertyResourceName}}" {
 {{- range .Property.Hostnames}}
   hostnames {
     cname_from = "{{.CnameFrom}}"
-    {{- if and .IsActive (not .CCMCertID)}}
+    {{- if and .IsActive (ne .CertProvisioningType "CCM")}}
       cname_to = akamai_edge_hostname.{{.EdgeHostnameResourceName}}.edge_hostname
     {{- else}}
       cname_to = "{{.CnameTo}}"
@@ -89,6 +89,16 @@ resource "akamai_property" "{{.Property.PropertyResourceName}}" {
     cert_provisioning_type = "{{.CertProvisioningType}}"
     {{- if .CCMCertID}}
     ccm_cert_id = "{{.CCMCertID}}"
+    {{- end}}
+    {{- with .CCMCertificates}}
+    ccm_certificates {
+      {{- if .RSACertID}}
+      rsa_cert_id = "{{.RSACertID}}"
+      {{- end}}
+      {{- if .ECDSACertID}}
+      ecdsa_cert_id = "{{.ECDSACertID}}"
+      {{- end}}
+    }
     {{- end}}
     {{- with .MTLS}}
     mtls {

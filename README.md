@@ -152,6 +152,7 @@ Global Flags:
   <li><a href="#export-cloudlets-policy">export-cloudlets-policy</a></li>
   <li><a href="#export-cloudwrapper">export-cloudwrapper</a></li>
   <li><a href="#export-cps">export-cps</a></li>
+  <li><a href="#export-datastream">export-datastream</a></li>
   <li><a href="#export-domain">export-domain</a></li>
   <li><a href="#export-domainownership">export-domainownership</a></li>
   <li><a href="#export-edgekv">export-edgekv</a></li>
@@ -359,6 +360,49 @@ akamai [global flags] terraform export-cps [command flags] <enrollment_id> <cont
 ```shell
 akamai terraform export-cps "12345" "C-0N7RAC7"
 ```
+
+## export-datastream
+
+Export a Terraform configuration for your DataStream stream, or for all your streams.
+If you use `--accountkey` for the export, configure the same account switch key for Terraform before running `import.sh`. See [Alternative authentication](https://techdocs.akamai.com/terraform/docs/gs-authentication).
+
+> **Notes:**
+>
+> - The API doesn't return the secrets of the stream's destination, such as access keys, tokens, passwords, and certificates. The command exports them as sensitive variables in `variables.tf`. Set them before you run `import.sh`. The provider imports the secrets as empty values, so the first `terraform plan` after the import shows an in-place update of the connector block that only sets the secrets. The endpoint of a TrafficPeak destination contains its ingest token, so the command exports it as a sensitive variable too, and shows the endpoint without the token in the variable's description. Other endpoint URLs and custom header values are written directly to `datastream.tf`; review them for credentials before sharing or committing the generated files. Terraform can store sensitive values in state and plan files, so protect those files and avoid committing them.
+> - The path of a stream in the DataStream API contains its log type. Without the `--log-type` flag, the command tries the `CDN`, `APPSEC`, `ANSWERX`, `EDGEWORKERS`, `EDNS`, and `GTM` log types in turn.
+> - With a stream ID and the `--log-type` flag, the command skips the log type detection and reads the stream with that log type only. The value is case-insensitive. A `CDN` stream is read with the DataStream V4 API first, as described below, and a stream of another log type with the V3 API only. An unsupported value, such as `FOO`, fails with `invalid argument: unsupported log type "FOO", expected one of CDN, APPSEC, ANSWERX, EDGEWORKERS, EDNS, GTM` and exit code `1`, without calling the API. When the API answers 404, the command fails with `stream not found: no <log type> stream <stream_id>; omit --log-type to detect the log type of the stream`. The API can also answer a request with another log type than the stream's with 403, so the command reports a 403, and any other client error, with the API error followed by `; if the stream has another log type than <log type>, omit --log-type to detect it`. Both errors exit with code `1`.
+> - The `--group-id` flag applies only to `--all-streams`. With a stream ID, the command fails with `invalid argument: --group-id requires --all-streams` and exit code `1`, without calling the API.
+> - (Beta) The command reads `CDN` streams with the DataStream V4 API, and exports them with `delivery_manager_support = true`, so that the provider manages them with the V4 API. Such a stream has no `contract_id` and `group_id`, because V4 streams are account-wide, and its import ID has the `,with_delivery_manager_support` suffix. When the V4 API isn't available on the host (503), the client can't access it (403), or it doesn't know the stream (404), the command falls back to the DataStream V3 API without a warning. It also falls back when the retries of a V4 read run out, including after other server errors or rate limits, because the final error no longer carries the response status. Check the generated configuration and import ID to see which API will manage the stream. Streams with Delivery Manager configurations can't be read with V3, so their export fails if V4 can't read them. The V3 API returns a stream that monitors both properties and environments without its environments, so the command fails for such a stream too, instead of exporting it without its environments. The other log types are always read with the V3 API. For the exceptions with `--all-streams`, see below.
+> - The command exits with code `2` when the stream uses a configuration that the `akamai_datastream` resource can't represent, such as a saved destination or a `CDN` stream whose only data set field is the midgress field. With `--all-streams`, it exits with code `2` when no listed streams can be exported and at least one is unsupported; other skipped streams may have been deleted. It exits with code `1` for any other error.
+> - Each resource is named `stream_<stream_id>`, for example `stream_12345`, and its `stream_name` argument has the stream's name. The resource address comes from the stream ID only, so that a stream keeps it in every export, with or without `--all-streams`, even after the stream is renamed, which would otherwise make Terraform plan to destroy and recreate it.
+> - With `--all-streams`, the command exports all streams into one configuration. The variables of each stream's secrets are prefixed with its resource name, for example `stream_12345_secret_access_key`. It skips, with a warning, streams that the `akamai_datastream` resource can't represent, such as streams with a saved destination, and streams that were deleted while it ran.
+> - With `--all-streams`, the export can be incomplete, so check its warnings:
+>   - When the API rejects listing the streams of a log type with a 403, because the account or the client can't access it, the command skips that log type with a warning. If no listing request succeeds, the command fails instead. Any other listing error, such as a rate limit, stops the export.
+>   - The API lists `EDGEWORKERS` streams only for a group, so they're exported only with `--group-id`.
+>   - Only the DataStream V4 API lists the streams that the V3 API can't list, such as the streams that monitor only Delivery Manager environments, which belong to no group. With `--group-id`, the command doesn't list the streams with the V4 API, so these V4-only streams aren't exported.
+>   - A server error, a rate limit, another rejection than a 403, or a request without an answer from the V3 API stops the export. An error while listing with the V4 API also stops it, except for a 403 on the first request, which makes the command list and read the `CDN` streams with the V3 API and issue a warning; streams listed only by V4 are then omitted, and a stream that monitors both properties and environments is skipped with a warning. While reading a stream listed only by V4, or a stream that monitors both properties and environments, a V4 404 skips the stream with a warning, and a V4 403 or 503 stops the export.
+
+### Syntax
+
+```shell
+akamai [global flags] terraform export-datastream [command flags] <stream_id>
+akamai [global flags] terraform export-datastream [command flags] --all-streams
+```
+
+### Basic usage
+
+```shell
+akamai terraform export-datastream 12345
+akamai terraform export-datastream --all-streams
+```
+
+### Command flags
+
+| Flag | Description | Example |
+|------|-------------|---------|
+| `--log-type` (string) | The log type of the stream: `CDN`, `APPSEC`, `ANSWERX`, `EDGEWORKERS`, `EDNS`, or `GTM`. Skips log type detection. With `--all-streams`, exports only streams with that log type. | `akamai terraform export-datastream --log-type APPSEC 12345` |
+| `--all-streams` | Exports all streams instead of the stream with the given ID. | `akamai terraform export-datastream --all-streams --log-type GTM` |
+| `--group-id` (string) | With `--all-streams`, exports only the streams of the specified group. The group ID can be provided with or without the `grp_` prefix. Required when listing `EDGEWORKERS` streams with `--all-streams`; it cannot be used for a single-stream export. The command then doesn't list the streams with the DataStream V4 API, so it doesn't export the streams that only the V4 API lists, such as streams with Delivery Manager configurations. It still reads the listed `CDN` streams with the V4 API first. | `akamai terraform export-datastream --all-streams --log-type EDGEWORKERS --group-id 12345` |
 
 ## export-domain
 

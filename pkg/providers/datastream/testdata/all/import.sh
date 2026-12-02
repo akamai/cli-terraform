@@ -1,0 +1,8 @@
+terraform init
+terraform import akamai_datastream.stream_100 100,with_delivery_manager_support
+terraform import akamai_datastream.stream_200 200,with_delivery_manager_support
+terraform import akamai_datastream.stream_500 500,with_delivery_manager_support
+terraform import akamai_datastream.stream_900 900,with_delivery_manager_support
+terraform import akamai_datastream.stream_1000 1000
+terraform import akamai_datastream.stream_300 300
+terraform import akamai_datastream.stream_400 400

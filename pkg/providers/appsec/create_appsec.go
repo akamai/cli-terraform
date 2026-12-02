@@ -124,6 +124,8 @@ func CmdCreateAppsec(ctx context.Context, cmd *cli.Command) error {
 		"modules-security-url-protection-action.tmpl":    filepath.Join(securityModulePath, "url-protection-action.tf"),
 		"modules-security-waf-ai-rules.tmpl":             filepath.Join(securityModulePath, "waf-ai-rules.tf"),
 		"modules-aap-selected-hostnames.tmpl":            filepath.Join(securityModulePath, "aap-selected-hostnames.tf"),
+		"modules-security-behavioral-ddos-profiles.tmpl": filepath.Join(securityModulePath, "behavioral-ddos-profiles.tf"),
+		"modules-security-behavioral-ddos-actions.tmpl":  filepath.Join(securityModulePath, "behavioral-ddos-actions.tf"),
 		"variables.tmpl":                                 filepath.Join(tfWorkPath, "appsec-variables.tf"),
 		"versions.tmpl":                                  filepath.Join(tfWorkPath, "appsec-versions.tf"),
 	}
@@ -155,6 +157,8 @@ func CmdCreateAppsec(ctx context.Context, cmd *cli.Command) error {
 		"buildCategoryMap":                           buildCategoryMap,
 		"getRapidRulesByPolicyID":                    getRapidRulesByPolicyID,
 		"exportRapidRulesJSON":                       exportRapidRulesJSON,
+		"getBDEProfiles":                             getBDEProfiles,
+		"getBDEActionsByPolicyID":                    getBDEActionsByPolicyID,
 	})
 
 	// The template processor
@@ -204,6 +208,11 @@ func createAppsec(ctx context.Context, configName string, client appsec.APPSEC, 
 		return fmt.Errorf("error fetching rapid rules values: %s", err)
 	}
 
+	if err := addBDEResources(ctx, configuration); err != nil {
+		term.Spinner().Fail()
+		return fmt.Errorf("error fetching BDE values: %s", err)
+	}
+
 	term.Spinner().OK()
 
 	term.Spinner().Start("Saving TF configurations")
@@ -237,9 +246,9 @@ func findConfigurationIDByName(ctx context.Context, name string, client appsec.A
 }
 
 // Export the security config
-func exportConfiguration(ctx context.Context, id int64, version int64, client appsec.APPSEC) (*appsec.GetExportConfigurationResponse, error) {
+func exportConfiguration(ctx context.Context, configID int64, version int64, client appsec.APPSEC) (*appsec.GetExportConfigurationResponse, error) {
 	getExportConfigurationResponse, err := client.GetExportConfiguration(ctx, appsec.GetExportConfigurationRequest{
-		ConfigID: id,
+		ConfigID: configID,
 		Version:  version,
 		Source:   "TF",
 	})
@@ -251,10 +260,10 @@ func exportConfiguration(ctx context.Context, id int64, version int64, client ap
 }
 
 // Get the description for the given security configuration id
-func getConfigDescription(configid int64) (string, error) {
+func getConfigDescription(configID int64) (string, error) {
 
 	getConfigurationResponse, err := client.GetConfiguration(context.Background(), appsec.GetConfigurationRequest{
-		ConfigID: configid,
+		ConfigID: configID,
 	})
 	if err != nil {
 		return "", err
@@ -629,6 +638,114 @@ func exportRapidRulesJSON(source interface{}) (string, error) {
 		return "", err
 	}
 	return string(js), nil
+}
+
+// bdeActionEntry holds the action assigned to a BDE profile for a security policy.
+type bdeActionEntry struct {
+	ProfileID   int64
+	ProfileName string
+	Action      string
+}
+
+// bdeProfileData wraps a BDE profile with parsed bypass conditions ready for templating.
+type bdeProfileData struct {
+	appsec.BehavioralDDoSProfileDetails
+	ParsedBypassConditions []appsec.BDEAtomicConditionResp
+}
+
+// bdeProfiles holds BDE profiles fetched for the config.
+// Populated by addBDEResources and consumed by getBDEProfiles.
+var bdeProfiles []bdeProfileData
+
+// bdeActionsByPolicyID maps security policy ID to the list of non-none BDE actions.
+// Populated by addBDEResources and consumed by getBDEActionsByPolicyID.
+var bdeActionsByPolicyID map[string][]bdeActionEntry
+
+// isBDENotEnabled returns true when an API error indicates BDE is not enabled for the config.
+func isBDENotEnabled(err error) bool {
+	var apiErr *appsec.Error
+	return errors.As(err, &apiErr) && apiErr.StatusCode == 404
+}
+
+// addBDEResources fetches BDE profiles and per-policy actions for the config.
+// If BDE is not enabled (API returns 404), the package-level vars remain empty.
+// Any other API error is propagated to the caller.
+func addBDEResources(ctx context.Context, configuration *appsec.GetExportConfigurationResponse) error {
+	bdeProfiles = nil
+	bdeActionsByPolicyID = make(map[string][]bdeActionEntry)
+
+	configID := configuration.ConfigID
+	version := configuration.Version
+
+	profilesResp, err := client.ListBehavioralDDoSProfiles(ctx, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: configID,
+		Version:  version,
+	})
+	if err != nil {
+		if isBDENotEnabled(err) {
+			return nil
+		}
+		return err
+	}
+	if profilesResp == nil || len(profilesResp.BehavioralDdosProfiles) == 0 {
+		return nil
+	}
+
+	profileNameByID := make(map[int64]string, len(profilesResp.BehavioralDdosProfiles))
+	for _, p := range profilesResp.BehavioralDdosProfiles {
+		profileNameByID[p.ProfileID] = p.Name
+
+		var parsed []appsec.BDEAtomicConditionResp
+		if len(p.BypassCondition) > 0 {
+			var bc appsec.BDEBypassConditionResp
+			if jsonErr := json.Unmarshal(p.BypassCondition, &bc); jsonErr == nil {
+				parsed = bc.AtomicConditions
+			}
+		}
+		bdeProfiles = append(bdeProfiles, bdeProfileData{
+			BehavioralDDoSProfileDetails: p,
+			ParsedBypassConditions:       parsed,
+		})
+	}
+
+	for _, policy := range configuration.SecurityPolicies {
+		actionsResp, err := client.ListBehavioralDDoSActions(ctx, appsec.ListBehavioralDDoSActionsRequest{
+			ConfigID: configID,
+			Version:  version,
+			PolicyID: policy.ID,
+		})
+		if err != nil {
+			if isBDENotEnabled(err) {
+				continue
+			}
+			return err
+		}
+		if actionsResp == nil {
+			continue
+		}
+		for _, a := range actionsResp.BehavioralDdosActions {
+			if a.Action == "" || a.Action == "none" {
+				continue
+			}
+			bdeActionsByPolicyID[policy.ID] = append(bdeActionsByPolicyID[policy.ID], bdeActionEntry{
+				ProfileID:   a.ProfileID,
+				ProfileName: profileNameByID[a.ProfileID],
+				Action:      a.Action,
+			})
+		}
+	}
+
+	return nil
+}
+
+// getBDEProfiles is a template helper returning the list of BDE profiles for the config.
+func getBDEProfiles(_ *appsec.GetExportConfigurationResponse) []bdeProfileData {
+	return bdeProfiles
+}
+
+// getBDEActionsByPolicyID is a template helper returning the BDE actions for the given policy.
+func getBDEActionsByPolicyID(_ *appsec.GetExportConfigurationResponse, policyID string) []bdeActionEntry {
+	return bdeActionsByPolicyID[policyID]
 }
 
 // exportJSONWithoutKeys returns json string without specified keys

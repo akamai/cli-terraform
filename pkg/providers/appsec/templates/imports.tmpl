@@ -146,6 +146,10 @@ terraform import module.security.akamai_appsec_slow_post.{{ $policyName}} {{ $co
 terraform import module.security.akamai_appsec_rapid_rules.{{ $policyName}} {{ $configID }}:{{ $policyID }}
 {{ end -}}
 {{ end -}}
+{{ $bdeActions := getBDEActionsByPolicyID $ .ID -}}
+{{ range $bdeActions -}}
+terraform import module.security.akamai_appsec_behavioral_ddos_action.{{ $policyName }}_{{ escapeName .ProfileName }} {{ $configID }}:{{ $policyID }}:{{ .ProfileID }}
+{{ end -}}
 {{ if .LoggingOverrides -}}
 terraform import module.security.akamai_appsec_advanced_settings_logging.{{ $policyName}} {{ $configID }}:{{ $policyID }}
 {{ end -}}
@@ -186,6 +190,10 @@ terraform import module.activate-security.akamai_appsec_activations.appsecactiva
 {{ range .MalwarePolicies -}}
 terraform import module.security.akamai_appsec_malware_policy.{{ escapeName .Name}} {{ $configID }}:{{ .MalwarePolicyID }}
 {{ end -}}
+{{ end -}}
+{{ $bdeProfiles := getBDEProfiles $ -}}
+{{ range $bdeProfiles -}}
+terraform import module.security.akamai_appsec_behavioral_ddos_profile.{{ escapeName .Name }} {{ $configID }}:{{ .ProfileID }}
 {{ end -}}
 
 {{ if .CustomBotCategories  -}}

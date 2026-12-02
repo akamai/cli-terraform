@@ -749,6 +749,7 @@ func TestCreateProperty(t *testing.T) {
 						CnameTo:              "foo.com.edgekey.net",
 						CertProvisioningType: "CCM",
 						IsActive:             true,
+						CCMCertificates:      &CCMCertificates{RSACertID: "2226", ECDSACertID: "7890"},
 						MTLS: &MTLS{
 							CASetID:         "cas_1234567890",
 							CheckClientOCSP: true,
@@ -2602,6 +2603,26 @@ func TestProcessPropertyTemplates(t *testing.T) {
 			},
 			dir:          "basic-ccm-hostnames",
 			filesToCheck: []string{"property.tf", "variables.tf", "import.sh"},
+		},
+		"property with legacy CCM hostnames": {
+			givenData: (&tfDataBuilder{}).withDefaults().withHostnames(map[string]Hostname{
+				"foo.edgesuite.net": {
+					CnameFrom:            "foo.edgesuite.net",
+					CnameTo:              "foo.edgekey.net",
+					CertProvisioningType: "CCM",
+					IsActive:             true,
+					CCMCertificates:      &CCMCertificates{RSACertID: "2226", ECDSACertID: "7890"},
+				},
+				"test.edgesuite.net": {
+					CnameFrom:                "test.edgesuite.net",
+					CnameTo:                  "test.edgesuite.net",
+					EdgeHostnameResourceName: "test-edgesuite-net",
+					CertProvisioningType:     "CPS_MANAGED",
+					IsActive:                 true,
+				},
+			}).build(),
+			dir:          "basic-legacy-ccm-hostnames",
+			filesToCheck: []string{"property.tf"},
 		},
 		"property with CCM hostnames with mtls": {
 			givenData: TFData{

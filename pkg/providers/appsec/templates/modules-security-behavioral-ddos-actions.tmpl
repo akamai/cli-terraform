@@ -1,0 +1,15 @@
+{{ range .SecurityPolicies -}}
+{{ $policyName := escapeName .Name -}}
+{{ $actions := getBDEActionsByPolicyID $ .ID -}}
+{{ if $actions -}}
+// Behavioral DDoS Actions - {{ $policyName }}
+{{ range $actions -}}
+resource "akamai_appsec_behavioral_ddos_action" "{{ $policyName }}_{{ escapeName .ProfileName }}" {
+    config_id                  = local.config_id
+    security_policy_id         = akamai_appsec_security_policy.{{ $policyName }}.security_policy_id
+    behavioral_ddos_profile_id = akamai_appsec_behavioral_ddos_profile.{{ escapeName .ProfileName }}.behavioral_ddos_profile_id
+    action                     = "{{ .Action }}"
+}
+{{ end -}}
+{{ end -}}
+{{ end -}}

@@ -10,6 +10,7 @@ import (
 	"github.com/akamai/cli-terraform/v3/pkg/providers/cloudlets"
 	"github.com/akamai/cli-terraform/v3/pkg/providers/cloudwrapper"
 	"github.com/akamai/cli-terraform/v3/pkg/providers/cps"
+	"github.com/akamai/cli-terraform/v3/pkg/providers/datastream"
 	"github.com/akamai/cli-terraform/v3/pkg/providers/dns"
 	"github.com/akamai/cli-terraform/v3/pkg/providers/domainownership"
 	"github.com/akamai/cli-terraform/v3/pkg/providers/edgeworkers"
@@ -167,6 +168,35 @@ func CommandLocator() []*cli.Command {
 					Name:        "tfworkpath",
 					Usage:       "Directory used to store files created when running commands.",
 					DefaultText: "current directory",
+				},
+			},
+			ShellComplete: autocomplete.Default,
+		},
+		{
+			Name:        "export-datastream",
+			Description: "Generates Terraform configuration for DataStream resources.",
+			Usage:       "export-datastream",
+			ArgsUsage:   "<stream_id> | --all-streams",
+			Action:      validatedAction(datastream.CmdCreateStream, requireValidWorkpath, requiredAndOptionalArguments(0, 1)),
+			Flags: []cli.Flag{
+				&cli.StringFlag{
+					Name:        "tfworkpath",
+					Usage:       "Directory used to store files created when running commands.",
+					DefaultText: "current directory",
+				},
+				&cli.StringFlag{
+					Name:        "log-type",
+					Usage:       "Log type of the stream: CDN, APPSEC, ANSWERX, EDGEWORKERS, EDNS, or GTM. Skips log type detection. With --all-streams, exports only streams with that log type.",
+					DefaultText: "discovered",
+				},
+				&cli.BoolFlag{
+					Name:  "all-streams",
+					Usage: "Exports all streams instead of the stream with the given ID. Limit them with --log-type and --group-id.",
+				},
+				&cli.StringFlag{
+					Name:        "group-id",
+					Usage:       "With --all-streams, exports only the streams of the group, which is required for EDGEWORKERS streams.",
+					DefaultText: "all groups",
 				},
 			},
 			ShellComplete: autocomplete.Default,
