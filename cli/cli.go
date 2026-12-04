@@ -17,7 +17,7 @@ import (
 
 var (
 	// Version holds current version of cli-terraform
-	Version = "3.3.0"
+	Version = "3.3.1"
 )
 
 // Run initializes the cli and runs it
