@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -661,14 +662,17 @@ var bdeProfiles []bdeProfileData
 // Populated by addBDEResources and consumed by getBDEActionsByPolicyID.
 var bdeActionsByPolicyID map[string][]bdeActionEntry
 
-// isBDENotEnabled returns true when an API error indicates BDE is not enabled for the config.
+// isBDENotEnabled returns true when an API error indicates BDE is not available for the config:
+// 404 when BDE is not enabled, or 403 when the contract or the API client has no access to BDE.
+// BDE export is optional, so in both cases the rest of the security configuration is still exported.
 func isBDENotEnabled(err error) bool {
 	var apiErr *appsec.Error
-	return errors.As(err, &apiErr) && apiErr.StatusCode == 404
+	return errors.As(err, &apiErr) &&
+		(apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusForbidden)
 }
 
 // addBDEResources fetches BDE profiles and per-policy actions for the config.
-// If BDE is not enabled (API returns 404), the package-level vars remain empty.
+// If BDE is not available (API returns 404 or 403), the package-level vars remain empty.
 // Any other API error is propagated to the caller.
 func addBDEResources(ctx context.Context, configuration *appsec.GetExportConfigurationResponse) error {
 	bdeProfiles = nil

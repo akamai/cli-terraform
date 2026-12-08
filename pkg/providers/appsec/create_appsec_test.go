@@ -3,6 +3,7 @@ package appsec
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -1637,6 +1638,73 @@ func TestAddBDEResourcesPropagatesNonNotFoundErrors(t *testing.T) {
 	err := addBDEResources(context.Background(), config)
 	require.Error(t, err)
 	assert.Equal(t, serverErr, err)
+}
+
+// TestAddBDEResourcesSkipsWhenAccessDenied covers accounts without BDE in their contract (or API clients
+// without BDE access): the profiles request returns 403, BDE export is skipped and the rest of the
+// security configuration can still be exported. No action is requested.
+func TestAddBDEResourcesSkipsWhenAccessDenied(t *testing.T) {
+	ma := new(appsec.Mock)
+	ma.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947, Version: 1,
+	}).Return(nil, &appsec.Error{StatusCode: 403, Title: "Forbidden"}).Once()
+	// ListBehavioralDDoSActions has no expectation, so the mock fails the test if it is called.
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	require.NoError(t, addBDEResources(context.Background(), getExportConfigurationResponse("ase")))
+
+	assert.Empty(t, bdeProfiles)
+	assert.Empty(t, bdeActionsByPolicyID)
+	ma.AssertExpectations(t)
+}
+
+// TestAddBDEResourcesSkipsActionsWhenAccessDenied covers a 403 on the per-security-policy actions request:
+// the profiles are still exported and the policy is exported without BDE actions.
+func TestAddBDEResourcesSkipsActionsWhenAccessDenied(t *testing.T) {
+	ma := new(appsec.Mock)
+	ma.On("ListBehavioralDDoSProfiles", mock.Anything, appsec.ListBehavioralDDoSProfilesRequest{
+		ConfigID: 79947, Version: 1,
+	}).Return(&appsec.ListBehavioralDDoSProfilesResponse{
+		BehavioralDdosProfiles: []appsec.BehavioralDDoSProfileDetails{{ProfileID: 9972, Name: "test_bde_profile"}},
+	}, nil).Once()
+	ma.On("ListBehavioralDDoSActions", mock.Anything, appsec.ListBehavioralDDoSActionsRequest{
+		ConfigID: 79947, Version: 1, PolicyID: "ASE1_156138",
+	}).Return(nil, &appsec.Error{StatusCode: 403, Title: "Forbidden"}).Once()
+	client = ma
+
+	bdeProfiles = nil
+	bdeActionsByPolicyID = nil
+
+	require.NoError(t, addBDEResources(context.Background(), getExportConfigurationResponse("ase")))
+
+	require.Len(t, bdeProfiles, 1)
+	assert.Equal(t, int64(9972), bdeProfiles[0].ProfileID)
+	assert.Empty(t, bdeActionsByPolicyID)
+	ma.AssertExpectations(t)
+}
+
+func TestIsBDENotEnabled(t *testing.T) {
+	tests := map[string]struct {
+		err      error
+		expected bool
+	}{
+		"404 not enabled":  {err: &appsec.Error{StatusCode: 404}, expected: true},
+		"403 no access":    {err: &appsec.Error{StatusCode: 403}, expected: true},
+		"wrapped 403":      {err: fmt.Errorf("list profiles: %w", &appsec.Error{StatusCode: 403}), expected: true},
+		"401 unauthorized": {err: &appsec.Error{StatusCode: 401}, expected: false},
+		"500 server error": {err: &appsec.Error{StatusCode: 500}, expected: false},
+		"429 rate limited": {err: &appsec.Error{StatusCode: 429}, expected: false},
+		"non-API error":    {err: errors.New("connection reset"), expected: false},
+		"nil error":        {err: nil, expected: false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, isBDENotEnabled(tc.err))
+		})
+	}
 }
 
 func TestExportBDEImports(t *testing.T) {

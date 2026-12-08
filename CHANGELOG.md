@@ -1,5 +1,12 @@
 # RELEASE NOTES
 
+## 3.3.1 (Dec 8, 2026)
+
+### BUG FIXES:
+
+* AppSec
+  * Fixed `export-appsec` failing for accounts without Behavioral DDoS (BDE) access. When the BDE API returns `403 Forbidden`, BDE export is now skipped, the same as when BDE is not enabled (`404`), and the rest of the security configuration is exported.
+
 ## 3.3.0 (Dec 2, 2026)
 
 ### FEATURES/ENHANCEMENTS:
