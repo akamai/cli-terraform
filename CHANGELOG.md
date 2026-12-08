@@ -1,6 +1,6 @@
 # RELEASE NOTES
 
-## 3.3.1 (Dec X, 2026)
+## 3.3.1 (Dec 8, 2026)
 
 ### BUG FIXES:
 
